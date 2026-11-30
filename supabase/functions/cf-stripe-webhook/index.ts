@@ -42,7 +42,7 @@ Deno.serve(async(req)=>{
  if(!session||session.metadata?.purpose!=="gota_de_felicidad"||session.payment_status!=="paid")
   return respond({received:true});
  if(Boolean(event.livemode)!==(keyMode==="live")||
-    !/^cs_(test_)?[A-Za-z0-9]+$/.test(String(session.id||""))||
+    !/^cs_(?:test_|live_)[A-Za-z0-9]+$/.test(String(session.id||""))||
     session.currency!=="usd"||!Number.isSafeInteger(session.amount_total)||
     session.amount_total<100||session.amount_total>10000000)
   return respond({error:"Evento inesperado"},400);
