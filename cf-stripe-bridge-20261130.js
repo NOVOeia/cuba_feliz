@@ -1,7 +1,7 @@
 /* Cuba Feliz: server-side Stripe Checkout adapter. No secret or live activation in browser. */
 (function(){
 'use strict';
-const endpoint='/.netlify/functions/cf-stripe-checkout';
+const endpoint='https://fjhululvenojnvhickln.supabase.co/functions/v1/cf-stripe-checkout';
 window.CF_STRIPE_STATUS=async function(){
  try{
   const response=await fetch(endpoint,{method:'GET',cache:'no-store',headers:{Accept:'application/json'}});
