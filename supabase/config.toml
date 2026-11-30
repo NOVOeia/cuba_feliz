@@ -5,3 +5,11 @@ project_id = "fjhululvenojnvhickln"
 # (CF_WEBHOOK_SECRET), no con el JWT de Supabase, porque la llama un trigger.
 [functions.ghl-sync-lead]
 verify_jwt = false
+
+# Checkout publico: el servidor valida Origin, montos, modo y secretos.
+[functions.cf-stripe-checkout]
+verify_jwt = false
+
+# Stripe no envia JWT de Supabase; esta funcion exige firma HMAC de Stripe.
+[functions.cf-stripe-webhook]
+verify_jwt = false
