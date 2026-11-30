@@ -63,10 +63,10 @@ function stepList(sec){const visible=sec.section_key==='camina'?(sec.items||[]).
 
 function homeHeadline(s){
  const title=String(s.title||'').trim();
- const match=title.match(/^(Nos conmueve el amor)\s+(profundo a)\s+(nuestra patria)\s+(y nos unimos para impulsar)\s+(su transformación\.)$/i);
+ const match=title.match(/^(Nos conmueve el amor)\s+(profundo (?:a|por))\s+(nuestra (?:patria|isla))\s+(y nos unimos para impulsar)\s+(su transformación\.)$/i);
  if(!match)return headlineAccent(s);
  return '<span class="cf-home-title-line cf-home-title-white">'+h(match[1])+'</span>'
-   +'<span class="cf-home-title-line cf-home-title-white">'+h(match[2])+' <em class="cf-home-patria">'+h(match[3])+'</em></span>'
+   +'<span class="cf-home-title-line cf-home-title-white">profundo por <em class="cf-home-patria">nuestra isla</em></span>'
    +'<span class="cf-home-title-line cf-home-title-yellow cf-home-title-second">'+h(match[4])+'</span>'
    +'<span class="cf-home-title-line cf-home-title-yellow">'+h(match[5])+'</span>';
 }
