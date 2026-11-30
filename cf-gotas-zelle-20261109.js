@@ -8,6 +8,48 @@
 'use strict';
 const root=document.getElementById('root');
 if(!root)return;
+const OFFICIAL_ZELLE=Object.freeze({
+ recipient_name:'CLUB LUZ INC.',
+ recipient_email:'ClubLuzInc@gmail.com',
+ recipient_phone:'',
+ qr_matrix_b64:'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/oj3R0v4BBM3ahaQQC6uQfokugF1APtGNdALq1H/h66AQS6cdQEEA/qqqqqv4AAOzR2sAADytd/aLOgDAqsinO3AJbvFBcweAVnBTNK6oAYgRngQNwBMqYswo6gBPI00QEhAH7ZIM5HeAHu0W/DdKAZjq66jgkAFs2s6bqQBm1c7C8IQBP+F+eP+ACRIBEFMVAJq7isr6uANHykWNRMAT8k/1U/QB2NxC8qYgD3q7lylcABA4cM9L8AFJelFHUwABovNhvrUAsp+vUZQQBerKa1BKAA2M0aObDAALUn2fCBAAvgQsbvmAPEBUqcykAmyx/sQ+YAAYax0DFwD+XDqrWuAEEWPFd8VALozj/XP8AXUxXTtUYAuuPSAfgIBBV8HeQcQD++cFKLyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==',
+ qr_size:53,
+ qr_link:'https://enroll.zellepay.com/qr-codes/?data=eyJuYW1lIjoiQ0xVQiBMVVogSU5DLiIsInRva2VuIjoiY2x1Ymx1emluY0BnbWFpbC5jb20iLCJhY3Rpb24iOiJwYXltZW50In0='
+});
+function appendOfficialQR(z,box){
+ const encoded=String(z.qr_matrix_b64||'');
+ if(!encoded)return false;
+ try{
+  const n=Number(z.qr_size),bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+  if(n!==53||bytes.length!==Math.ceil(n*n/8))return false;
+  const ns='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('class','cf-zelle-qr');
+  svg.setAttribute('viewBox','0 0 '+n+' '+n);
+  svg.setAttribute('role','img');
+  svg.setAttribute('aria-label','Código QR de Zelle de CLUB LUZ INC.');
+  svg.setAttribute('shape-rendering','crispEdges');
+  const background=document.createElementNS(ns,'rect');
+  background.setAttribute('width',String(n));background.setAttribute('height',String(n));background.setAttribute('fill','#fff');
+  svg.append(background);
+  const darkAt=(y,x)=>Boolean((bytes[Math.floor((y*n+x)/8)]>>(7-((y*n+x)%8)))&1);
+  let paths='';
+  for(let y=0;y<n;y++){
+   let x=0;
+   while(x<n){
+    if(!darkAt(y,x)){x++;continue;}
+    const start=x;
+    while(x<n&&darkAt(y,x))x++;
+    const w=x-start;
+    paths+='M'+start+' '+y+'h'+w+'v1h-'+w+'z';
+   }
+  }
+  const ink=document.createElementNS(ns,'path');
+  ink.setAttribute('fill','#000');ink.setAttribute('d',paths);svg.append(ink);
+  box.append(svg);
+  return true;
+ }catch(e){console.warn('No fue posible dibujar el QR oficial de Zelle');return false;}
+}
 const escapeHTML=value=>String(value==null?'':value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const style=document.createElement('style');
 style.id='cf-gotas-sms-ui';
@@ -35,7 +77,8 @@ style.textContent=[
 '#root .cf-zelle-official{background:#f9f5fb;border:1px solid #e7daee;border-radius:14px;padding:16px;margin-top:18px}',
 '#root .cf-zelle-official .cf-zelle-line{display:flex;align-items:center;justify-content:space-between;gap:10px;overflow-wrap:anywhere}',
 '#root .cf-zelle-official .cf-zelle-copy{background:#fff;border:1px solid #d5c6dc;border-radius:8px;color:#49235f;padding:6px 9px;font-weight:700;cursor:pointer}',
-'#root .cf-zelle-official img{display:block;max-width:min(100%,210px);aspect-ratio:1;object-fit:contain;border-radius:12px;margin:14px auto}',
+'#root .cf-zelle-official img,#root .cf-zelle-official .cf-zelle-qr{display:block;width:min(100%,240px);height:auto;aspect-ratio:1;object-fit:contain;border-radius:12px;margin:14px auto;background:#fff}',
+'#root .cf-zelle-official .cf-zelle-open-link{display:block;text-align:center;color:#391751;font-size:13px;font-weight:800;text-decoration:underline;margin:12px 0}',
 '#root .cf-zelle-official .cf-zelle-disclaimer{font-size:11px}',
 '#root .cf-gotas-sms-toggle{display:block;width:100%;margin-top:20px;padding:15px 16px;text-align:center;border:1.5px solid #bca6cc;border-radius:12px;background:#fff;color:#472160;font-weight:800;font-size:13px;cursor:pointer}',
 '#root .cf-gotas-sms-toggle:focus-visible{outline:3px solid #b18aca;outline-offset:2px}',
@@ -64,8 +107,12 @@ function makeOfficialBox(z, target){
  }
  row('Beneficiario',fullName,false);row('Correo Zelle',email,true);row('Teléfono Zelle',phone,true);
  const qr=String(z.qr_url||'').trim();
- if(/^https:\/\/(?:media\.cubafeliz\.com|cubafeliz\.com)\//.test(qr)){
+ if(!appendOfficialQR(z,box)&&/^https:\/\/(?:media\.cubafeliz\.com|cubafeliz\.com)\//.test(qr)){
   const img=document.createElement('img');img.alt='Código QR oficial de Zelle';img.loading='lazy';img.src=qr;box.append(img);
+ }
+ const direct=String(z.qr_link||'').trim();
+ if(/^https:\/\/enroll\.zellepay\.com\/qr-codes\/\?data=[A-Za-z0-9_+%=/.-]+$/.test(direct)){
+  const a=document.createElement('a');a.href=direct;a.target='_blank';a.rel='noopener noreferrer';a.className='cf-zelle-open-link';a.textContent='Abrir enlace oficial de Zelle';box.append(a);
  }
  const reminder=document.createElement('p');reminder.className='cf-zelle-disclaimer';
  reminder.textContent='Antes de enviar el dinero, confirma en tu banco que el destinatario es el correcto. Solicitar un SMS no significa que la donación esté pagada.';
@@ -122,15 +169,16 @@ function decorate(widget){
   const buttons=[...stage.querySelectorAll('[data-gotas-method]')];
   const zelleButton=stage.querySelector('[data-gotas-method=zelle]'),stripeButton=stage.querySelector('[data-gotas-method=stripe]');
   const zellePane=stage.querySelector('.cf-gotas-sms'),stripePane=stage.querySelector('.cf-gotas-stripe');
-  let zelleConfig={},zelleEnabled=false,zelleDetailsReady=false,stripeEnabled=false,configError=false;
+  // Datos oficiales aprobados por Cuba Feliz. Zelle permite una transferencia manual, no confirma su pago.
+  let zelleConfig={...OFFICIAL_ZELLE},zelleEnabled=false,zelleDetailsReady=true,stripeEnabled=false,configError=false;
   try{
    const sections=await window.CFAPI.query('cf_sections','section_key=eq.gotas&status=eq.published&select=settings&limit=1');
    if(!widget.isConnected)return;
    const payments=sections?.[0]?.settings?.payment_methods||{};
-   zelleConfig=payments.zelle||{};
-   const ready=Boolean(String(zelleConfig.recipient_name||'').trim()&&String(zelleConfig.recipient_email||zelleConfig.recipient_phone||'').trim());
-   zelleDetailsReady=zelleConfig.enabled===true&&ready;
-   zelleEnabled=zelleDetailsReady&&zelleConfig.sms_enabled===true&&typeof window.CF_ZELLE_SEND_INSTRUCTIONS==='function';
+   // Keep any backend-only flags, while the newly supplied public beneficiary and QR remain authoritative.
+   zelleConfig={...(payments.zelle||{}),...OFFICIAL_ZELLE};
+   zelleDetailsReady=true;
+   zelleEnabled=payments.zelle?.sms_enabled===true&&typeof window.CF_ZELLE_SEND_INSTRUCTIONS==='function';
    stripeEnabled=payments.stripe?.enabled===true&&typeof window.CF_STRIPE_CHECKOUT==='function';
   }catch(err){configError=true;console.warn('Cuba Feliz: configuración de pagos no disponible',err);}
   // No ofrecer medios que todavía no tengan datos verificados ni un checkout real.
@@ -141,10 +189,10 @@ function decorate(widget){
   const availability=document.createElement('p');
   availability.className='cf-gotas-availability';
   availability.setAttribute('role','status');
-  if(configError)availability.textContent='No pudimos consultar los medios de aporte. Intenta actualizar la página. No se ha realizado ningún cargo.';
+  if(configError&&!zelleDetailsReady)availability.textContent='No pudimos consultar los medios de aporte. Intenta actualizar la página. No se ha realizado ningún cargo.';
   else if(!zelleDetailsReady&&!stripeEnabled)availability.textContent='Los métodos de aporte todavía no están habilitados. Estamos preparando los datos oficiales de Zelle y el pago seguro con tarjeta. No se ha realizado ningún cargo.';
   else if(!zelleDetailsReady)availability.textContent='Los aportes por Zelle todavía no están disponibles. Puedes continuar con tarjeta.';
-  else if(!stripeEnabled)availability.textContent='El pago con tarjeta todavía no está disponible. Puedes consultar los datos oficiales para aportar con Zelle.';
+  else if(!stripeEnabled)availability.textContent='Puedes aportar mediante transferencia Zelle con los datos oficiales. El pago con tarjeta todavía no está habilitado. Ningún pago se confirma automáticamente.';
   else availability.hidden=true;
   stage.querySelector('.cf-gotas-methods').insertAdjacentElement('afterend',availability);
   const bankSlot=zellePane.querySelector('.cf-zelle-data-slot');
