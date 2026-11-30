@@ -1,82 +1,43 @@
-# Cuba Feliz - Stripe Checkout: preparado, bloqueado hasta autorizacion
+# Cuba Feliz: integración Stripe Checkout + Supabase
 
-## Estado al 30 de noviembre de 2026
+Actualización: 2026-11-30. La cuenta Stripe confirmada es CLUB LUZ INC (US nonprofit) y actualmente tiene `charges_enabled=false`, `payouts_enabled=false`. Los cobros reales están BLOQUEADOS por Stripe. No activar pagos en modo live hasta que Stripe autorice la cuenta.
 
-- Zelle sigue disponible como transferencia manual. No se modifica.
-- Los botones $11, $22, $33 y "Otro valor" sirven para Stripe; la cantidad elegida se valida de nuevo en el servidor en USD, minimo $1 y maximo $100000, hasta dos decimales.
-- Pagos reales: DESACTIVADOS hasta completar la verificacion de Stripe, aprobar el inicio de produccion, configurar las credenciales privadas y comprobar el webhook.
-- Checkout: Netlify Function en `/.netlify/functions/cf-stripe-checkout`. GET informa disponibilidad; POST genera una sesion de Stripe.
-- Validacion de pagos: `/.netlify/functions/cf-stripe-webhook`, firma HMAC obligatoria y registro idempotente en la base de datos.
-- Pagina de retorno: `/stripe-resultado.html`. El retorno no prueba que se haya pagado.
+## Implementado en GitHub
 
-## Configuracion privada (Netlify > Site configuration > Environment variables)
+- Formulario de Gotas de Felicidad (11, 22, 33, otro USD) sin modificar Zelle.
+- Adaptador navegador: `cf-stripe-bridge-20261130.js`; usa exclusivamente el endpoint Supabase `https://fjhululvenojnvhickln.supabase.co/functions/v1/cf-stripe-checkout`.
+- Checkout protegido: `supabase/functions/cf-stripe-checkout/index.ts`; devuelve GET con `enabled` y `mode`, y genera una sesión Stripe Checkout en POST solo si el modo está expresamente habilitado. Nunca recibe tarjeta ni almacena una clave privada en frontend.
+- Webhook: `supabase/functions/cf-stripe-webhook/index.ts`; compara firma sobre el cuerpo original con HMAC-SHA256 y tolerancia de 5 min. Solo procesa sesiones pagadas y firma válida.
+- Registro RLS privado: `docs/CF-STRIPE-DONATIONS.sql`. Una fila por Stripe Checkout session (idempotente).
+- Retorno web: `stripe-resultado.html` sin afirmar pago verificado al volver.
+- Configuración de funciones en `supabase/config.toml`.
 
-**No pegar llaves privadas en HTML, repositorios ni chats.**
+Los archivos antiguos `netlify/functions/cf-stripe-*.mjs` fueron prototipos anteriores y ya **no se usan desde el navegador**. No activar sus variables ni endpoints. La plataforma principal del sitio y la de los medios R2 son asuntos independientes; este flujo de Stripe se sirve desde Supabase.
 
-| Variable | Valor | Entorno |
-|---|---|---|
-| `STRIPE_SECRET_KEY_TEST` | Clave secreta sk_test_ de CLUB LUZ INC | solo Deploy previews / rama de pruebas |
-| `STRIPE_WEBHOOK_SECRET_TEST` | Firma whsec_ del webhook de prueba | solo previews |
-| `CF_STRIPE_TEST_ENABLED` | true para pruebas | previews |
-| `STRIPE_SECRET_KEY_LIVE` | Clave secreta sk_live_ de la cuenta aprobada | production, cuando este aprobada |
-| `STRIPE_WEBHOOK_SECRET_LIVE` | Firma whsec_ del endpoint live | production, cuando este aprobada |
-| `CF_STRIPE_LIVE_ENABLED` | false hasta lanzamiento; cambiar a true solo tras verificar la cuenta y los flujos | production |
-| `SUPABASE_URL` | URL del proyecto Supabase CUBA-FELIZ | funciones Netlify |
-| `SUPABASE_SERVICE_ROLE_KEY` | Credencial privada de servidor, solo en Netlify Functions | funciones Netlify |
+## Pendientes en el proyecto Supabase correcto
 
-Netlify define `CONTEXT` para separar 'production', 'deploy-preview', 'branch-deploy', 'dev'.
-El checkout de prueba solo se habilita en contextos de pruebas y con `sk_test_` mas `CF_STRIPE_TEST_ENABLED=true`.
-En producción, únicamente se activa con `sk_live_` y `CF_STRIPE_LIVE_ENABLED=true`.
-Sin estas condiciones, el botón de tarjeta permanece deshabilitado; Zelle no se altera.
+Conectar desde ChatGPT la cuenta Supabase que contiene **fjhululvenojnvhickln (CUBA-FELIZ)**, o realizar los pasos siguientes desde Supabase Dashboard. Actualmente la conexión accesible en ChatGPT corresponde a un proyecto diferente; por eso **no hemos podido desplegar ni crear tablas en CUBA-FELIZ**.
 
-## Configurar Stripe
+1. En SQL Editor del proyecto correcto ejecutar `docs/CF-STRIPE-DONATIONS.sql` tras revisarlo.
+2. En Edge Functions > Secrets configurar en Supabase, directamente y nunca por chat:
+   - `STRIPE_SECRET_KEY_TEST`: clave sk_test_ de CLUB LUZ INC;
+   - `STRIPE_WEBHOOK_SECRET_TEST`: secreto whsec_ del webhook de **prueba**;
+   - `CF_STRIPE_MODE=test`;
+   - `CF_STRIPE_TEST_ENABLED=true`;
+   - `CF_STRIPE_LIVE_ENABLED=false` (mantener apagado);
+   - `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` deben existir como secretos de servidor del proyecto, nunca expuestos a la web.
+3. Desplegar las Edge Functions `cf-stripe-checkout` y `cf-stripe-webhook` con `verify_jwt=false` según `supabase/config.toml`. El checkout valida Origin, los montos y los flags de activación; el webhook verifica la firma Stripe.
+4. En el modo **Test** de Stripe, registrar webhook hacia:
+   `https://fjhululvenojnvhickln.supabase.co/functions/v1/cf-stripe-webhook`
+   Eventos: `checkout.session.completed` y `checkout.session.async_payment_succeeded`. Copiar el secreto whsec_ de *test* a Supabase.
+5. Comprobar `GET https://fjhululvenojnvhickln.supabase.co/functions/v1/cf-stripe-checkout`; debe devolver modo `test` con `enabled:true` solo al completar secretos y despliegue.
+6. Probar montos $11, $22, $33 y personalizado, tarjeta de prueba aprobada/denegada, cancelar, y reintentos de webhook. Revisar los registros `cf_stripe_donations` y verificar `is_test=true`.
+7. Antes de live, implementar limitación de solicitudes distribuida, supervisión y comprobación de capacidades de cuenta. Solo activar live tras revisión de cumplimiento y aprobación de Stripe, con claves y webhook live separados y una prueba controlada.
 
-1. Revisar en [Stripe Dashboard](https://dashboard.stripe.com/) el aviso de verificación y la capacidad de cobrar y recibir transferencias. Enviar cualquier documento requerido por Stripe, sin eludir la revisión.
-2. En test mode, obtener clave de test. NO es necesario inventar productos o Payment Links: Checkout crea una sesion de precio dinamico para cada importe.
-3. Configurar en Stripe un destino de eventos de prueba apuntando a una URL de preview `https://<PREVIEW_HOST>/.netlify/functions/cf-stripe-webhook`. Eventos: `checkout.session.completed` y `checkout.session.async_payment_succeeded`. Guardar el `whsec_` de prueba en Netlify; probar su entrega.
-4. Crear tabla de registro de donaciones en el Supabase correcto (SQL mas abajo). Verificar permisos de `service_role` y RLS; no abrir lectura/escritura anonima.
-5. Probar en preview montos 11, 22, 33 y personalizado, pago exitoso, cancelado, rechazado y reintento. Confirmar que un evento duplicado no registra dos aportes. No usar tarjetas reales en modo test.
-6. **Después de la aprobación de Stripe:** crear destino live dirigido al dominio cubafeliz.com, guardar `sk_live_` y `whsec_` de live, comprobar `charges_enabled` / `payouts_enabled` cuando corresponda y realizar una prueba supervisada de bajo importe. Activar `CF_STRIPE_LIVE_ENABLED=true` tras aprobar el inicio y realizar nuevo deploy.
-7. Confirmar que el nombre comercial, el recibo y el descriptor bancario sean consistentes con CLUB LUZ INC y Cuba Feliz. No prometer deducciones fiscales si no están documentadas.
+## Protecciones
 
-Nota: actualmente no se ha confirmado acceso del asistente a la cuenta Stripe ni al Supabase CUBA-FELIZ. Que el codigo exista en GitHub NO es prueba de que Netlify haya desplegado las Functions ni de que el checkout este conectado.
-
-## SQL para crear el registro (en proyecto CUBA-FELIZ, al recuperar acceso)
-
-**Ejecutar solo en el proyecto correcto.** Este script es idempotente para tabla nueva. Revisar con el administrador antes de aplicarlo.
-
-```sql
-create table if not exists public.cf_stripe_donations (
- id uuid primary key default gen_random_uuid(),
- stripe_session_id text unique not null,
- stripe_payment_intent_id text,
- amount_usd numeric(12,2) not null check (amount_usd >= 1),
- currency text not null default 'usd' check (currency = 'usd'),
- status text not null default 'paid' check (status in ('paid')),
- is_test boolean not null,
- donor_email text,
- stripe_event_id text,
- created_at timestamptz not null default now(),
- updated_at timestamptz not null default now()
-);
-alter table public.cf_stripe_donations enable row level security;
-revoke all on public.cf_stripe_donations from anon, authenticated;
-grant select,insert,update on public.cf_stripe_donations to service_role;
-```
-
-No hay políticas para anon o authenticated. El backend usa la llave privada de servidor, nunca el navegador.
-
-## Estado del despliegue
-
-- Backend y frontend pueden estar ya en main, pero la configuración de prueba debe hacerse en la rama o Deploy Preview de Netlify.
-- Si Netlify no detecta las Functions de `netlify/functions`, revisar el directorio de Functions y el deploy log en Netlify.
-- Probar `GET /.netlify/functions/cf-stripe-checkout`:
-  - Sin claves y sin activación => `{"enabled":false,"mode":"unavailable","currency":"USD"}`
-  - En preview, con test bien configurado => `{"enabled":true,"mode":"test","currency":"USD"}`
-  - En production, habilitado tras aprobación => `{"enabled":true,"mode":"live","currency":"USD"}`
-
-## Seguridad de webhooks
-
-Verifica el encabezado Stripe-Signature sobre el cuerpo exacto, tolerancia de 5 minutos y firma HMAC-SHA256. Solo registra eventos pagados con metadata `purpose=gota_de_felicidad`. Si falla la escritura, responde 503 para que Stripe vuelva a enviar el evento. La llave service_role jamás sale en respuestas al cliente.
-
-Previo al lanzamiento conviene implementar además un limitador de solicitudes distribuido en la función de creación de sesión; el control de origen y la validación de importe ya están incluidos.
+- Stripe en modo de prueba no transfiere dinero real, pero el sitio debe indicarlo con claridad.
+- La clave sk_test_ y la firma whsec_ no deben enviarse al chat ni almacenarse en GitHub.
+- El acceso a la cuenta Stripe en ChatGPT es independiente de los secretos de aplicación.
+- No se debe marcar una contribución pagada por el retorno al sitio ni por una solicitud Zelle; solo el webhook firmado puede generar el registro de pago.
+- Los endpoints no deben activarse en live sin revisión de seguridad y hasta que `charges_enabled` pase a true y Stripe autorice ese uso.
