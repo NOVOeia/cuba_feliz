@@ -42,6 +42,8 @@ style.textContent=[
 '#root .cf-gotas-sms-details{border-top:1px solid #e8dfea;margin-top:18px;padding-top:15px}',
 '#root .cf-zelle-data-slot .cf-zelle-official{margin-top:12px}',
 '#root .cf-zelle-unavailable{padding:18px;border:1px solid #e8dfea;border-radius:12px;background:#faf8fc;color:#665772;font-size:13px;line-height:1.6;margin:12px 0}',
+'#root .cf-gotas-availability{padding:14px 16px;border:1px solid #e8dfea;border-radius:12px;background:#faf8fc;color:#604573;font-size:13px;line-height:1.6;margin:12px 0}',
+'#root .cf-gotas-sms-toggle[hidden]{display:none!important}',
 '@media(max-width:540px){#root .cf-gotas-methods{grid-template-columns:1fr}#root .donate-widget{padding:22px}#root .cf-zelle-official .cf-zelle-line{flex-direction:column;align-items:flex-start}}'
 ].join('\n');
 document.head.appendChild(style);
@@ -120,7 +122,7 @@ function decorate(widget){
   const buttons=[...stage.querySelectorAll('[data-gotas-method]')];
   const zelleButton=stage.querySelector('[data-gotas-method=zelle]'),stripeButton=stage.querySelector('[data-gotas-method=stripe]');
   const zellePane=stage.querySelector('.cf-gotas-sms'),stripePane=stage.querySelector('.cf-gotas-stripe');
-  let zelleConfig={},zelleEnabled=false,zelleDetailsReady=false,stripeEnabled=false;
+  let zelleConfig={},zelleEnabled=false,zelleDetailsReady=false,stripeEnabled=false,configError=false;
   try{
    const sections=await window.CFAPI.query('cf_sections','section_key=eq.gotas&status=eq.published&select=settings&limit=1');
    if(!widget.isConnected)return;
@@ -130,15 +132,28 @@ function decorate(widget){
    zelleDetailsReady=zelleConfig.enabled===true&&ready;
    zelleEnabled=zelleDetailsReady&&zelleConfig.sms_enabled===true&&typeof window.CF_ZELLE_SEND_INSTRUCTIONS==='function';
    stripeEnabled=payments.stripe?.enabled===true&&typeof window.CF_STRIPE_CHECKOUT==='function';
-  }catch(err){console.warn('Cuba Feliz: configuración de pagos no disponible');}
-  zelleButton.disabled=false;zelleButton.querySelector('small').textContent='Datos y código QR';
-  stripeButton.disabled=false;stripeButton.querySelector('small').textContent='Pago seguro con Stripe';
+  }catch(err){configError=true;console.warn('Cuba Feliz: configuración de pagos no disponible',err);}
+  // No ofrecer medios que todavía no tengan datos verificados ni un checkout real.
+  zelleButton.disabled=!zelleDetailsReady;
+  zelleButton.querySelector('small').textContent=zelleDetailsReady?'Datos y código QR':'No disponible';
+  stripeButton.disabled=!stripeEnabled;
+  stripeButton.querySelector('small').textContent=stripeEnabled?'Pago seguro con Stripe':'No disponible';
+  const availability=document.createElement('p');
+  availability.className='cf-gotas-availability';
+  availability.setAttribute('role','status');
+  if(configError)availability.textContent='No pudimos consultar los medios de aporte. Intenta actualizar la página. No se ha realizado ningún cargo.';
+  else if(!zelleDetailsReady&&!stripeEnabled)availability.textContent='Los métodos de aporte todavía no están habilitados. Estamos preparando los datos oficiales de Zelle y el pago seguro con tarjeta. No se ha realizado ningún cargo.';
+  else if(!zelleDetailsReady)availability.textContent='Los aportes por Zelle todavía no están disponibles. Puedes continuar con tarjeta.';
+  else if(!stripeEnabled)availability.textContent='El pago con tarjeta todavía no está disponible. Puedes consultar los datos oficiales para aportar con Zelle.';
+  else availability.hidden=true;
+  stage.querySelector('.cf-gotas-methods').insertAdjacentElement('afterend',availability);
   const bankSlot=zellePane.querySelector('.cf-zelle-data-slot');
   if(zelleDetailsReady)makeOfficialBox(zelleConfig,bankSlot);
   else {const msg=document.createElement('p');msg.className='cf-zelle-unavailable';msg.textContent='Los datos de transferencia por Zelle estarán disponibles próximamente.';bankSlot.append(msg);}
   const smsToggle=zellePane.querySelector('.cf-gotas-sms-toggle');
   const smsDetails=zellePane.querySelector('.cf-gotas-sms-details');
-  smsToggle.addEventListener('click',()=>{const opening=smsDetails.hidden;smsDetails.hidden=!opening;smsToggle.setAttribute('aria-expanded',String(opening));});
+  smsToggle.hidden=!zelleEnabled;
+  smsToggle.addEventListener('click',()=>{if(!zelleEnabled)return;const opening=smsDetails.hidden;smsDetails.hidden=!opening;smsToggle.setAttribute('aria-expanded',String(opening));});
   formSubmitDisabledUntilReady();
   function formSubmitDisabledUntilReady(){
    const zelleSubmit=stage.querySelector('.cf-gotas-sms-form button[type=submit]');
