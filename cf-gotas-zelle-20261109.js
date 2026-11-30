@@ -179,13 +179,22 @@ function decorate(widget){
    zelleConfig={...(payments.zelle||{}),...OFFICIAL_ZELLE};
    zelleDetailsReady=true;
    zelleEnabled=payments.zelle?.sms_enabled===true&&typeof window.CF_ZELLE_SEND_INSTRUCTIONS==='function';
-   stripeEnabled=payments.stripe?.enabled===true&&typeof window.CF_STRIPE_CHECKOUT==='function';
+   // Stripe availability comes from a protected backend, not an editable public setting.
+   stripeEnabled=false;
   }catch(err){configError=true;console.warn('Cuba Feliz: configuración de pagos no disponible',err);}
+  // Stripe test mode works only on an explicitly enabled non-production preview.
+  let stripeMode='unavailable';
+  try{
+   const stripeStatus=typeof window.CF_STRIPE_STATUS==='function'?await window.CF_STRIPE_STATUS():null;
+   if(!widget.isConnected)return;
+   stripeMode=stripeStatus?.mode||'unavailable';
+   stripeEnabled=stripeStatus?.enabled===true&&typeof window.CF_STRIPE_CHECKOUT==='function';
+  }catch{stripeEnabled=false;}
   // No ofrecer medios que todavía no tengan datos verificados ni un checkout real.
   zelleButton.disabled=!zelleDetailsReady;
   zelleButton.querySelector('small').textContent=zelleDetailsReady?'Datos y código QR':'No disponible';
   stripeButton.disabled=!stripeEnabled;
-  stripeButton.querySelector('small').textContent=stripeEnabled?'Pago seguro con Stripe':'No disponible';
+  stripeButton.querySelector('small').textContent=stripeEnabled?(stripeMode==='test'?'MODO PRUEBA · sin dinero real':'Pago seguro con Stripe'):'Pendiente de habilitación';
   const availability=document.createElement('p');
   availability.className='cf-gotas-availability';
   availability.setAttribute('role','status');
@@ -194,6 +203,10 @@ function decorate(widget){
   else if(!zelleDetailsReady)availability.textContent='Los aportes por Zelle todavía no están disponibles. Puedes continuar con tarjeta.';
   else if(!stripeEnabled)availability.textContent='Puedes aportar mediante transferencia Zelle con los datos oficiales. El pago con tarjeta todavía no está habilitado. Ningún pago se confirma automáticamente.';
   else availability.hidden=true;
+  if(stripeEnabled&&stripeMode==='test'){
+   availability.hidden=false;
+   availability.textContent='MODO DE PRUEBA: Stripe no cobrará dinero real. Solo se usan tarjetas de prueba.';
+  }
   stage.querySelector('.cf-gotas-methods').insertAdjacentElement('afterend',availability);
   const bankSlot=zellePane.querySelector('.cf-zelle-data-slot');
   if(zelleDetailsReady)makeOfficialBox(zelleConfig,bankSlot);
@@ -255,8 +268,10 @@ function decorate(widget){
    const result=stripePane.querySelector('.cf-gotas-status'),amount=money(widget);
    if(!stripeEnabled||typeof window.CF_STRIPE_CHECKOUT!=='function')return;
    if(amount===null){result.textContent='Selecciona un monto válido.';return;}
+   const submit=stripePane.querySelector('[data-gotas-stripe-submit]');
+   submit.disabled=true;result.textContent='Abriendo Stripe Checkout...';
    try{await window.CF_STRIPE_CHECKOUT({source:'cuba-feliz-web',purpose:'gota_de_felicidad',amount_usd:amount,currency:'USD'});}
-   catch{result.textContent='No pudimos iniciar el pago con tarjeta.';}
+   catch(err){result.textContent=String(err?.message||'No pudimos iniciar el pago con tarjeta.');submit.disabled=false;}
   });
  });
 }
